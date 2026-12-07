@@ -33,7 +33,8 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${memoryToken}`;
   }
 
-  const res = await fetch(path, {
+ const API_BASE_URL = 'https://healthtrack-5sv6.onrender.com' ;
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
     credentials: 'include',
