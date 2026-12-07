@@ -1,4 +1,6 @@
+import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'node:fs';
 import path from 'node:path';
 import {
   db,
@@ -27,10 +29,54 @@ interface AuthedRequest extends Request {
 }
 
 const app = express();
-const PORT = 3000;
+// Render provides the port through process.env.PORT. Fall back to 3000 for local development.
+const PORT = Number(process.env.PORT) || 3000;
 
 app.set('trust proxy', 1);
+
+// ---------------- CORS ----------------
+// Exact origins allowed to call this API from a browser. Never "*" because cookies are used.
+// FRONTEND_URL can hold one URL or several separated by commas.
+function normalizeOrigin(value: string): string {
+  return value.trim().replace(/\/+$/, '');
+}
+const allowedOrigins = new Set<string>(
+  [
+    'https://zesty-yeot-24995a.netlify.app',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    ...(process.env.FRONTEND_URL ?? '').split(','),
+  ]
+    .map(normalizeOrigin)
+    .filter(Boolean)
+);
+
+const corsOptions: cors.CorsOptions = {
+  origin(origin, callback) {
+    // Requests without an Origin header (curl, health checks, same-origin) are not browser CORS calls.
+    if (!origin || allowedOrigins.has(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  maxAge: 86400,
+  optionsSuccessStatus: 204,
+};
+
+// Must run before every route so preflight (OPTIONS) requests are answered first.
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
+
 app.use(express.json({ limit: '2mb' }));
+
+// Health check for Render and for quick manual testing.
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
 
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const out: Record<string, string> = {};
@@ -933,10 +979,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
+    if (fs.existsSync(path.join(distPath, 'index.html'))) {
+      // Single-server mode: the backend also serves a built frontend.
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    } else {
+      // API-only mode (Render backend with the frontend on Netlify).
+      app.get('/', (_req, res) => {
+        res.json({ name: 'HealthTrack API', status: 'ok' });
+      });
+      app.use((_req, res) => {
+        res.status(404).json({ error: 'Not found.' });
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
