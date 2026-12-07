@@ -9,6 +9,12 @@ export function getAuthToken(): string | null {
   return memoryToken;
 }
 
+// Backend base URL. Set VITE_API_BASE_URL in Netlify (build-time variable).
+// Falls back to the Render backend. Use an empty string for same-origin local development.
+const API_BASE_URL = (
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? 'https://healthtrack-5sv6.onrender.com'
+).replace(/\/+$/, '');
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -33,7 +39,6 @@ export async function apiRequest<T>(
     headers['Authorization'] = `Bearer ${memoryToken}`;
   }
 
- const API_BASE_URL = 'https://healthtrack-5sv6.onrender.com' ;
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
