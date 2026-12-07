@@ -12,7 +12,10 @@ import type {
   UserProfile,
 } from '../src/types.ts';
 
-const dataDir = path.resolve(process.cwd(), 'data');
+// DATA_DIR lets a Render persistent disk (e.g. /var/data) hold the SQLite file.
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
 if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
